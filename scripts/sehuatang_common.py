@@ -1,21 +1,25 @@
 # -*- coding: utf-8 -*-
 """
-sehuatang.org 自动过年龄确认页（"满18岁，请点此进入"）的通用函数。
-点击 .enter-btn 触发跳转并设置 cookie，之后持久化 profile 就不再弹。
+sehuatang.org 自动过年龄确认页的通用函数。
+
+2026-12 改版后按钮为 <div class="button enter-btn">确认访问 / Continue</div>，
+不再是 <a> 标签，因此检测/点击统一用 ".enter-btn"（不限标签）。
+老版 <a class="enter-btn">满18岁，请点此进入</a> 也兼容。
+点击触发 webv3.js 设置 cookie 并跳转，之后持久化 profile 就不再弹。
 """
 import re
 
 
 def is_age_gate(page):
-    """判断当前页面是否为年龄确认页（含 enter-btn）"""
+    """判断当前页面是否为年龄确认页（新版 div.enter-btn / 老版 a.enter-btn）"""
     try:
-        return page.locator("a.enter-btn").count() > 0
+        return page.locator(".enter-btn").count() > 0
     except Exception:
         return False
 
 
 def pass_age_gate(page, timeout=15):
-    """如果当前是年龄确认页，自动点击"满18岁，请点此进入"并等待跳转。
+    """如果当前是年龄确认页，自动点击"确认访问 / Continue"并等待跳转。
 
     返回 True 表示已处理（或本来就不是确认页），False 表示点击失败。
     """
@@ -24,8 +28,8 @@ def pass_age_gate(page, timeout=15):
 
     print("[gate] 检测到年龄确认页，自动点击进入...")
     try:
-        # 点击第一个 enter-btn（中英文两个按钮，href 都是 ./）
-        btn = page.locator("a.enter-btn").first
+        # 新版 <div class="button enter-btn"> / 老版 <a class="enter-btn">
+        btn = page.locator(".enter-btn").first
         btn.click(timeout=5000)
         # 等待跳转 / cookie 设置完成
         page.wait_for_load_state("domcontentloaded", timeout=timeout * 1000)

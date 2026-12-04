@@ -102,7 +102,7 @@ python scripts/scan.py --actors 佐々木さき 楪カレン --days 3
 ```
 
 ### 4. Handle Cloudflare & Age Gate
-- The forum's age-confirmation page ("满18岁，请点此进入") is clicked automatically via `scripts/sehuatang_common.py` — no manual action needed.
+- The forum's age-confirmation page (old "满18岁，请点此进入" / new "确认访问 / Continue" div button since 2026-12) is clicked automatically via `scripts/sehuatang_common.py` — no manual action needed.
 - If the script reports a Cloudflare challenge:
   - In headed mode (default), a Chrome window opens. Advise the user to complete any manual verification if prompted. The script waits up to 90 seconds.
   - A timeout on the first run is common with a fresh session — simply rerun once; it usually passes on the second attempt.
