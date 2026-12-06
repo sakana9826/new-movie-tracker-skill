@@ -1,6 +1,6 @@
 # New Movie Tracker
 
-一个 Agent Skill，让 AI 自动监控 sehuatang.org 论坛新作更新。你只需要告诉 AI 喜欢哪些演员，它就会在论坛里筛选这些演员最近发布的作品，并可选提取磁力链接。
+一个 Agent Skill，让 AI 自动监控 sehuatang.org 论坛新作更新。你只需要告诉 AI 喜欢哪些演员，它就会在论坛里筛选这些演员最近发布的作品，提取磁力链接，还能一键把新片丢进迅雷下载好。
 
 ## 功能
 
@@ -8,6 +8,9 @@
 - **多板块监控**：同时扫描 `forum-103`（有码）和 `forum-36`（无码/破解）
 - **智能翻页**：自动翻页并提前停止，避免无效请求
 - **磁力提取**：进入帖子详情页自动抓取 `magnet:?xt=urn:btih:` 链接
+- **一句话查更新并下载**："查看截至上次查询有更新的演员的电影，帮我下载" —— 自动扫描、对比上次结果、只下新增，并批量加入迅雷
+- **只下电影不下广告**：迅雷新建任务里自动点"仅选此项"，广告视频、txt、html 一律不碰
+- **下载完自动归集**：每部下完后只把视频文件搬到一个文件夹，种子和文本留在原地（可选）
 - **年龄确认页自动点击**：遇到"满18岁，请点此进入"或新版"确认访问 / Continue"会自动点击并重进（`sehuatang_common.py` 通用模块，所有脚本共用）
 - **Cloudflare 穿透**：复用本地 Chrome 会话（`chrome_profile/`），首次验证后自动通行
 - **单演员全量搜索**：按演员名搜索其全部作品并发帖记录，输出作品清单和磁力清单
@@ -23,11 +26,13 @@
 ```bash
 git clone https://github.com/sakana9826/new-movie-tracker-skill.git
 cd new-movie-tracker-skill
-pip install playwright
+pip install playwright pywinauto
 python -m playwright install
 ```
 
-> 需要 Windows + Python 3.9+ + Google Chrome。
+> 需要 Windows + Python 3.9+ + Google Chrome。要用到"帮我下载"功能，还需安装**迅雷**。
+
+> 首次启用时，AI 会问你一句**默认下载路径**（例如 `E:\sakana\_downloading`），并记到 `config.json`，以后下载就直接用它，不用每次重复。
 
 ### 作为 Agent Skill 使用
 
@@ -59,6 +64,23 @@ Agent 会自动维护 `actors.json`，后续扫描都基于这份清单。
 - "扫一下 forum-36 和 forum-103，顺便把磁力链接也拿了"
 
 Agent 会调用 `scripts/scan.py` 运行扫描并返回结果。
+
+### 查更新并直接下载
+
+想让 AI 找完直接下好，说一句就行：
+
+> "查看截至上次查询有更新的演员的电影，帮我下载"
+
+> "查一下谁更新了，新增的直接下载"
+
+AI 会自动：先备份上次结果 → 扫描 → 按磁力 hash 对比出**新增**的 → 逐部加入迅雷下载。整个流程：
+
+1. **对比上次**：以"上次查询"为基准，只下这次新增的，已下过的不会重复下；同一番号的不同来源会按磁力 hash 区分（画质更好的新版本算新增）。
+2. **只下主电影**：在迅雷新建任务里自动点"仅选此项"，只勾主电影，广告视频、txt、html 都不会下载。
+3. **下载路径**：用首次安装时问你的默认路径（`config.json` 里的 `download_path`），每部电影一个子文件夹。
+4. **自动归集**（可选）：如果配置了 `collect_path`，AI 会挂一个后台脚本，每部下完只把视频文件搬进那个文件夹，种子和文本留原地。
+
+> 迅雷的"新建任务"窗口是自绘界面，靠屏幕坐标操作。如果换了分辨率或缩放比例导致点不准，改 `config.json` 里的 `ui` 坐标即可（默认是 451 / 820 / 1000,1130）。
 
 ### 演员清单的几种维护方式
 
@@ -124,6 +146,14 @@ python scripts/search_actor.py "彩月七緒"
 # 全量磁力抓取（配合搜索结果批量进详情页抓磁力，再合并去重）
 python scripts/fetch_magnets_all.py
 python scripts/merge_magnets.py
+
+# 把本次新增批量加入迅雷下载（--exclude 指向上次结果，只下新增）
+python scripts/download_movies.py --exclude scan_history/2026-12-04_1313/last_result.json
+python scripts/download_movies.py --dry-run   # 先看看会下哪些，不真正下载
+
+# 把下完的视频归集到一个文件夹（只搬视频，常驻监控 / 单次）
+python scripts/collect_videos.py
+python scripts/collect_videos.py --once
 ```
 
 完整参数说明见 [reference.md](reference.md)。
@@ -134,11 +164,13 @@ python scripts/merge_magnets.py
 new-movie-tracker/
 ├── SKILL.md               # Agent 指令文件
 ├── README.md              # 本文件
+├── config.json            # 下载/归集路径 + 迅雷窗口坐标（首次启用时写入，不入库）
 ├── actors.json            # 演员清单（由 Agent 自维护，不入库）
 ├── aliases.json           # 中日文别名映射（不入库）
 ├── reference.md           # 详细参数与排错文档
 ├── hot_posts.json         # 热帖缓存
 ├── chrome_profile/        # 持久化浏览器会话（勿删，不入库）
+├── scan_history/          # 历次扫描快照，用于增量对比
 ├── .gitignore
 └── scripts/
     ├── scan.py            # 核心扫描脚本（论坛增量更新 + 磁力提取）
@@ -147,6 +179,8 @@ new-movie-tracker/
     ├── fetch_magnets.py   # 磁力详情页批量抓取（列表输入）
     ├── fetch_magnets_all.py  # 全量磁力抓取（分页翻完）
     ├── merge_magnets.py   # 多次抓取结果合并去重
+    ├── download_movies.py # 新增磁力批量加入迅雷（仅下主电影）
+    ├── collect_videos.py  # 下完的视频自动归集（只搬视频文件）
     └── sehuatang_common.py   # 通用模块：年龄确认页自动点击、访问保活
 ```
 
@@ -166,6 +200,12 @@ A: 部分帖子可能使用网盘链接或其他分享方式，没有磁力链�
 
 **Q: 同一部片反复出现？**  
 A: 论坛会持续放出同一番号的更好版本（LTX 模型破解 > 新模型破解 > 普通破解，另有自提征用/自译征用）。按「番号 + 磁力 hash」判断新旧，画质更好的版本值得换源重下。
+
+**Q: 下载时会不会把广告、txt 也下下来？**  
+A: 不会。脚本在迅雷新建任务里对每部只点"仅选此项"，只勾主电影。归集脚本也只搬视频文件（mp4/mkv 等），种子、txt、html 都不会动。
+
+**Q: 迅雷里点不准 / 停在"新建任务"窗口？**  
+A: 迅雷窗口是自绘界面，靠屏幕坐标操作。换了分辨率或显示缩放后，把 `config.json` 里 `ui` 的三个坐标按你的窗口重新量一下即可。
 
 ## License
 

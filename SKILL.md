@@ -1,6 +1,6 @@
 ---
 name: new-movie-tracker
-description: Scan sehuatang.org forums for recent posts and match them against a maintained actor list to identify new releases and extract magnet links. Use when the user asks about actor updates, new movies, sehuatang monitoring, checking favorite actors for new works, forum post filtering, or magnet link extraction.
+description: Scan sehuatang.org forums for recent posts and match them against a maintained actor list to identify new releases, extract magnet links, and optionally batch-download the movies via Thunder. Use when the user asks about actor updates, new movies, sehuatang monitoring, checking favorite actors for new works, forum post filtering, magnet link extraction, or downloading the found movies.
 ---
 
 # New Movie Tracker
@@ -14,6 +14,7 @@ Monitor sehuatang.org forums for posts published in the last N days, match post 
 - The user mentions filtering forum posts by actor names
 - The user asks for magnet links from matched posts
 - The user wants to add, remove, or manage their actor watchlist
+- The user asks to find updates **and download** them, e.g. "查看截至上次查询有更新的演员的电影，帮我下载" / "查更新并下载"
 
 ## Actor List Management
 
@@ -73,8 +74,9 @@ To view the current list, read `actors.json`.
 
 ## Prerequisites
 - Python 3.9+ installed on Windows
-- `playwright` Python package
-- Google Chrome installed
+- `playwright` Python package (for scanning)
+- `pywinauto` Python package (for Thunder download automation)
+- Google Chrome and Thunder (迅雷) installed
 
 ## Workflow
 
@@ -112,9 +114,62 @@ python scripts/scan.py --actors 佐々木さき 楪カレン --days 3
 ### 5. Report Results
 Read `result.txt` from the output directory (default: current working directory) and present matched results. Include post date, title, matched actors, link, and **magnet links** when available. Present magnet links directly in the chat response so the user can copy them immediately.
 
+## Scan + Download Workflow
+
+Triggered when the user wants updates **downloaded**, not just listed (e.g. "查看截至上次查询有更新的演员的电影，帮我下载"). Execute these steps in order:
+
+### 0. First-run: configure download path
+On first use (or if `config.json` is missing / `download_path` is empty), **ask the user for their default download path** before doing anything, and write it to `config.json` under `download_path`. Do not guess. Store the path exactly as given. A known value for this user is `E:\sakana\_downloading`, but still confirm on a fresh install.
+
+`config.json` keys:
+- `download_path` — where Thunder saves downloads (each movie gets its own subfolder).
+- `collect_path` — where finished movies are gathered (optional; set to the user's watch folder e.g. `E:\sakana\_appreciation`).
+- `thunder_exe` — full path to `thunder.exe` (auto-detected if omitted).
+- `ui` — coordinates of Thunder's "新建任务" window relative to its top-left corner (only change if resolution/DPI differs).
+
+### 1. Snapshot last run
+Before scanning, copy the current `result.txt` + `last_result.json` into `scan_history/<timestamp>/` so the previous query can be diffed. This is the "上次查询" baseline.
+
+### 2. Scan
+Determine `--days` from the baseline date, then run:
+```bash
+python scripts/scan.py --days N --fetch-magnets
+```
+Follow the Cloudflare / age-gate handling in section 4. Read `last_result.json` for structured results.
+
+### 3. Diff against last run
+Call the download script in dry-run mode with the snapshot as exclude, so only new items are listed:
+```bash
+python scripts/download_movies.py --exclude scan_history/<timestamp>/last_result.json --dry-run
+```
+Dedupe by **magnet hash**, not code alone (the forum re-releases the same title with different magnets / subtitle groups). Confirm the list with the user if the count looks off; otherwise proceed.
+
+### 4. Batch-download via Thunder
+```bash
+python scripts/download_movies.py --exclude scan_history/<timestamp>/last_result.json
+```
+This opens each magnet in Thunder, clicks "仅选此项" on the main movie row, and starts the download — **advertising clips, txt and html are never downloaded**. Requires `pywinauto` and Google Chrome/Thunder installed:
+```bash
+pip install pywinauto
+```
+Pywinauto automates the Thunder "新建任务" window using screen coordinates defined in `config.json > ui`. If the window layout differs (different resolution/DPI), adjust `ui.movie_row_y`, `ui.only_this_x`, `ui.download_btn`.
+
+### 5. Collect finished movies (optional)
+If `collect_path` is set, run the collector so each movie is moved out of its download subfolder into a single watch folder once complete — **video files only**, torrents/txt/html are left untouched:
+```bash
+python scripts/collect_videos.py            # background monitor, checks every 20s
+python scripts/collect_videos.py --once      # single pass
+```
+Leave it running in the background; it gathers each movie as it finishes.
+
+### 6. Report
+Summarize: how many new movies, actors + codes, how many were added to Thunder, and where files land. Mention that the collector is running if so.
+
 ## Output Files
+- `config.json` — Download/collect paths and Thunder UI coordinates (set on first run)
 - `result.txt` — Human-readable report (overwritten each run)
 - `last_result.json` — Structured data for downstream use
+- `scan_history/<timestamp>/` — Snapshots of previous runs for incremental diffing
 - `screenshots/` — Debug screenshots if errors occur
 - `chrome_profile/` — Persistent browser session (do not delete)
 

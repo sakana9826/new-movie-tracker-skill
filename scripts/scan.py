@@ -468,21 +468,23 @@ def scrape(args):
                 "--disable-blink-features=AutomationControlled",
                 "--no-sandbox",
                 "--disable-dev-shm-usage",
+                "--proxy-server=http://127.0.0.1:7688",
+                "--lang=zh-CN",
             ],
             viewport={"width": 1366, "height": 768},
-            user_agent=(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Safari/537.36"
-            ),
         )
+        context.add_init_script("""
+            Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
+            if (!window.chrome) { window.chrome = {}; }
+            if (!window.chrome.runtime) { window.chrome.runtime = {}; }
+        """)
         page = context.new_page()
 
         try:
             all_matched = []
             total_posts = 0
             total_pages_scanned = 0
-            cf_keywords = ["赫拉克利特", "亚里士多德", "希腊谚语", "佛教谚语", "cf-browser-verification", "challenge-platform"]
+            cf_keywords = ["赫拉克利特", "亚里士多德", "希腊谚语", "佛教谚语", "cf-browser-verification", "challenge-platform", "Just a moment", "请稍候", "cf-chl-"]
 
             for forum_url in args.urls:
                 print(f"\n[info] scanning forum: {forum_url}")
@@ -510,9 +512,16 @@ def scrape(args):
                     if is_cf:
                         print("[warn] cloudflare challenge detected")
                         if not args.headless:
-                            print("[hint] please complete verification in the opened chrome window (if any). waiting up to 90s...")
-                            for _ in range(90):
+                            print("[hint] 请在打开的 Chrome 窗口点击一次「请验证您是真人」，点完后不用管，等待最多 180 秒...")
+                            for _ in range(180):
                                 page.wait_for_timeout(1000)
+                                # 优先处理年龄确认页：用户点完 CF 后常会落到这里
+                                if is_age_gate(page):
+                                    print("[gate] 验证后进入年龄确认页，自动点击...")
+                                    pass_age_gate(page)
+                                    page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                                    page.wait_for_timeout(3000)
+                                    continue
                                 try:
                                     content = page.content()
                                     title = page.title()
@@ -523,6 +532,11 @@ def scrape(args):
                                 still_cf = any(k in content or k in title for k in cf_keywords)
                                 if not still_cf:
                                     print("[info] challenge passed")
+                                    # 验证通过后可能再次落到年龄确认页，补点一次
+                                    if is_age_gate(page):
+                                        pass_age_gate(page)
+                                        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                                        page.wait_for_timeout(3000)
                                     break
                             else:
                                 print("[err] timeout waiting for challenge")

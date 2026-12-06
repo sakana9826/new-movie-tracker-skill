@@ -28,6 +28,11 @@ hot_posts.json
 # Actor tracking lists (private)
 actors.json
 aliases.json
+config.json
+
+# Scan logs & snapshots (private / regenerable)
+scan_*.log
+scan_history/
 
 # Python
 __pycache__/
