@@ -33,6 +33,9 @@ config.json
 # Scan logs & snapshots (private / regenerable)
 scan_*.log
 scan_history/
+pending_collect.json
+collect_*.log
+download_*.log
 
 # Python
 __pycache__/

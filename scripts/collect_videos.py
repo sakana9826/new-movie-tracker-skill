@@ -6,7 +6,9 @@
   python scripts/collect_videos.py --once        # 只扫一次
   python scripts/collect_videos.py --src X --dst Y --once
 
-路径默认读 config.json 的 download_path / collect_path。
+路径默认读 config.json 的 download_path / collect_path（download_path 也可以是数组 download_paths）。
+如果 skill 目录存在 pending_collect.json（download_movies.py 自动写入），则只归集
+目录名以这些番号开头的子目录——避免误动下载目录里用户自己的其他电影。
 种子、txt、html、广告小文件一律不碰；目标已存在同名文件会跳过。
 """
 import argparse
@@ -18,6 +20,7 @@ from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = SKILL_DIR / "config.json"
+PENDING_PATH = SKILL_DIR / "pending_collect.json"
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".ts", ".m4v", ".rmvb", ".webm"}
 TEMP_MARKERS = (".xltd", ".!ut", ".part", ".td", ".download")
 
@@ -69,13 +72,36 @@ def move_videos(folder, dst):
     return moved
 
 
-def scan_once(src, dst):
+def load_pending():
+    """本次要归集的番号白名单；没有就返回 None（表示不加限制）。"""
+    if PENDING_PATH.exists():
+        try:
+            data = json.loads(PENDING_PATH.read_text(encoding="utf-8"))
+            codes = [c.upper() for c in data.get("codes", [])]
+            return codes or None
+        except Exception:
+            return None
+    return None
+
+
+def allowed(folder_name, codes):
+    if not codes:
+        return True
+    up = folder_name.upper()
+    return any(up.startswith(c) or c in up for c in codes)
+
+
+def scan_once(src, dst, codes=None):
     if not src.exists():
-        log(f"下载目录不存在: {src}")
         return
     for folder in src.iterdir():
-        if folder.is_dir() and not is_downloading(folder):
-            move_videos(folder, dst)
+        if not folder.is_dir():
+            continue
+        if not allowed(folder.name, codes):
+            continue
+        if is_downloading(folder):
+            continue
+        move_videos(folder, dst)
 
 
 def main():
@@ -84,22 +110,35 @@ def main():
     ap.add_argument("--dst", help="视频归集目录（默认读 config.json 的 collect_path）")
     ap.add_argument("--interval", type=int, default=20)
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--all", action="store_true", help="忽略 pending_collect.json 白名单，归集全部")
     args = ap.parse_args()
 
     cfg = load_config()
-    src = Path(args.src or cfg.get("download_path", ""))
     dst = Path(args.dst or cfg.get("collect_path", ""))
-    if not str(src) or not str(dst):
-        print("请先在 config.json 配置 download_path / collect_path，或用 --src / --dst 指定", flush=True)
+    if args.src:
+        srcs = [Path(args.src)]
+    elif cfg.get("download_paths"):
+        srcs = [Path(p) for p in cfg["download_paths"]]
+    else:
+        srcs = [Path(cfg.get("download_path", ""))]
+    srcs = [p for p in srcs if str(p)]
+    if not srcs or not str(dst):
+        print("请先在 config.json 配置 download_path(s) / collect_path，或用 --src / --dst 指定", flush=True)
         return
     dst.mkdir(parents=True, exist_ok=True)
-    log(f"监控启动: {src} -> {dst}（仅视频文件）")
+    codes = load_pending() if not args.all else None
+    log(f"监控启动: {', '.join(str(s) for s in srcs)} -> {dst}（仅视频文件）")
+    if codes:
+        log(f"番号白名单（{len(codes)}）: {', '.join(codes)}")
+    else:
+        log("番号白名单: 无（将归集目录内全部完成的视频）")
 
     while True:
-        try:
-            scan_once(src, dst)
-        except Exception as e:
-            log(f"扫描异常: {e}")
+        for s in srcs:
+            try:
+                scan_once(s, dst, codes)
+            except Exception as e:
+                log(f"扫描异常 {s}: {e}")
         if args.once:
             break
         time.sleep(args.interval)

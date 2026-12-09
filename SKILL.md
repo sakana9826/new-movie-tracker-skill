@@ -160,9 +160,18 @@ If `collect_path` is set, run the collector so each movie is moved out of its do
 python scripts/collect_videos.py            # background monitor, checks every 20s
 python scripts/collect_videos.py --once      # single pass
 ```
-Leave it running in the background; it gathers each movie as it finishes.
+- `download_movies.py` writes `pending_collect.json` with this batch's codes; the collector only touches folders whose names match those codes, so unrelated movies in the same download folder are never moved.
+- Thunder often saves to its "last used path", which may differ from `download_path`. Put every possible location in `config.json` → `download_paths` (array); the collector monitors all of them.
+- Leave it running in the background; it gathers each movie as it finishes.
 
-### 6. Report
+### 6. If Thunder is not running
+`subprocess.Popen(thunder.exe, magnet)` may fail silently when Thunder is closed (its permission check kills the process). Start Thunder via explorer so it runs like a normal user double-click:
+```powershell
+Start-Process explorer.exe -ArgumentList '"C:\Program Files (x86)\Thunder Network\Thunder\program\thunder.exe"'
+```
+Wait for the "迅雷X" main window before batch-adding.
+
+### 7. Report
 Summarize: how many new movies, actors + codes, how many were added to Thunder, and where files land. Mention that the collector is running if so.
 
 ## Output Files
