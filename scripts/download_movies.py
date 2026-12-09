@@ -109,25 +109,19 @@ def add_one(exe, ui, code, h):
     w = wait_window("新建任务")
     if not w:
         return False, "新建任务窗口未出现（可能已存在或已添加过）"
-    try:
-        user32.BringWindowToTop(w.handle)
-        user32.SetForegroundWindow(w.handle)
-        time.sleep(0.6)
-        r = w.rectangle()
-        row_y = ui.get("movie_row_y", 451)
-        # 悬停主电影行，让“仅选此项”浮出来
-        user32.SetCursorPos(r.left + 194, r.top + row_y)
-        time.sleep(0.6)
-        click(r, ui.get("only_this_x", 820), row_y)
-        bx, by = ui.get("download_btn", [1000, 1130])
-        click(r, bx, by)
-        time.sleep(1.5)
-        return True, "ok"
-    finally:
-        try:
-            w.close()
-        except Exception:
-            pass
+    user32.BringWindowToTop(w.handle)
+    user32.SetForegroundWindow(w.handle)
+    time.sleep(0.6)
+    r = w.rectangle()
+    row_y = ui.get("movie_row_y", 451)
+    # 悬停主电影行，让“仅选此项”浮出来
+    user32.SetCursorPos(r.left + 194, r.top + row_y)
+    time.sleep(0.6)
+    click(r, ui.get("only_this_x", 820), row_y)
+    bx, by = ui.get("download_btn", [1000, 1130])
+    click(r, bx, by)
+    time.sleep(1.5)
+    return True, "ok"
 
 
 def main():
