@@ -155,10 +155,8 @@ def main():
         print("未找到迅雷 thunder.exe，请在 config.json 中设置 thunder_exe", flush=True)
         sys.exit(1)
 
-    # 写入本次归集白名单，collect_videos.py 只会动这些番号的目录
-    pending = {"codes": sorted({m[0] for m in movies}), "created": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    (SKILL_DIR / "pending_collect.json").write_text(
-        json.dumps(pending, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 只下载，不归集：用户自己整理电影，下完就停在迅雷下的位置。
+    # collect_videos.py 及 pending_collect.json 相关逻辑已停用（脚本文件保留备用）。
 
     ui = cfg.get("ui", {})
     ok = 0
@@ -167,8 +165,7 @@ def main():
         success, msg = add_one(exe, ui, code, h)
         print(f"  {'[ok]' if success else '[skip]'} {msg}", flush=True)
         ok += bool(success)
-    print(f"批量添加完成：{ok}/{len(movies)}", flush=True)
-    print(f"归集白名单已写入 pending_collect.json（{len(pending['codes'])} 个番号）", flush=True)
+    print(f"批量添加完成：{ok}/{len(movies)}（不自动归集，请自行整理下载目录）", flush=True)
 
 
 if __name__ == "__main__":

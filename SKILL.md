@@ -122,8 +122,8 @@ Triggered when the user wants updates **downloaded**, not just listed (e.g. "查
 On first use (or if `config.json` is missing / `download_path` is empty), **ask the user for their default download path** before doing anything, and write it to `config.json` under `download_path`. Do not guess. Store the path exactly as given. This path is **only for tracked-movie downloads** — do NOT change Thunder's own global default download path, because the user may save other things manually to a different location. A known value for this user is `E:\sakana\_appreciation`, but still confirm on a fresh install.
 
 `config.json` keys:
-- `download_path` — the default folder for tracked-movie downloads (each movie gets its own subfolder). Not Thunder's global default; tracked movies are gathered here via `collect_path`.
-- `collect_path` — where finished movies are gathered; for this user it is the same folder `E:\sakana\_appreciation`, so movies land directly there.
+- `download_path` — the default folder for tracked-movie downloads (each movie gets its own subfolder). Not Thunder's global default; the user may save other things manually elsewhere.
+- `move_after_complete` — always `false` for this user. Do not auto-collect or move finished movies; the user organizes them personally.
 - `thunder_exe` — full path to `thunder.exe` (auto-detected if omitted).
 - `ui` — coordinates of Thunder's "新建任务" window relative to its top-left corner (only change if resolution/DPI differs).
 
@@ -154,15 +154,8 @@ pip install pywinauto
 ```
 Pywinauto automates the Thunder "新建任务" window using screen coordinates defined in `config.json > ui`. If the window layout differs (different resolution/DPI), adjust `ui.movie_row_y`, `ui.only_this_x`, `ui.download_btn`.
 
-### 5. Collect finished movies (optional)
-If `collect_path` is set, run the collector so each movie is moved out of its download subfolder into a single watch folder once complete — **video files only**, torrents/txt/html are left untouched:
-```bash
-python scripts/collect_videos.py            # background monitor, checks every 20s
-python scripts/collect_videos.py --once      # single pass
-```
-- `download_movies.py` writes `pending_collect.json` with this batch's codes; the collector only touches folders whose names match those codes, so unrelated movies in the same download folder are never moved.
-- Thunder often saves to its "last used path", which may differ from `download_path`. Put every possible location in `config.json` → `download_paths` (array); the collector monitors all of them.
-- Leave it running in the background; it gathers each movie as it finishes.
+### 5. Do NOT collect or move finished movies
+**Download only — the user organizes movies themselves.** Do not run `collect_videos.py` and do not move/rename any downloaded files. Movies stay exactly where Thunder saves them (each in its own subfolder). `config.json > move_after_complete` is `false`; leave it that way. The `collect_videos.py` script is kept for backup but is **not part of the normal workflow** — only use it if the user explicitly asks to gather movies.
 
 ### 6. If Thunder is not running
 `subprocess.Popen(thunder.exe, magnet)` may fail silently when Thunder is closed (its permission check kills the process). Start Thunder via explorer so it runs like a normal user double-click:
@@ -172,10 +165,10 @@ Start-Process explorer.exe -ArgumentList '"C:\Program Files (x86)\Thunder Networ
 Wait for the "迅雷X" main window before batch-adding.
 
 ### 7. Report
-Summarize: how many new movies, actors + codes, how many were added to Thunder, and where files land. Mention that the collector is running if so.
+Summarize: how many new movies, actors + codes, how many were added to Thunder. State clearly that downloads are left in Thunder's folders for the user to organize — no auto-collect, no file moving.
 
 ## Output Files
-- `config.json` — Download/collect paths and Thunder UI coordinates (set on first run)
+- `config.json` — Download path and Thunder UI coordinates (set on first run)
 - `result.txt` — Human-readable report (overwritten each run)
 - `last_result.json` — Structured data for downstream use
 - `scan_history/<timestamp>/` — Snapshots of previous runs for incremental diffing
