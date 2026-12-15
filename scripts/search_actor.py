@@ -189,10 +189,16 @@ def main():
             user_data_dir=str(profile),
             executable_path=chrome,
             headless=False,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox",
+                  "--proxy-server=http://127.0.0.1:7688"],
             viewport={"width": 1366, "height": 768},
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
         )
+        ctx.add_init_script("""
+            Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
+            if (!window.chrome) { window.chrome = {}; }
+            if (!window.chrome.runtime) { window.chrome.runtime = {}; }
+        """)
         page = ctx.new_page()
 
         try:
@@ -233,12 +239,22 @@ def main():
                     content = page.content()
                     title = page.title()
 
-                cf_kw = ["赫拉克利特", "亚里士多德", "cf-browser-verification", "challenge-platform"]
+                cf_kw = ["赫拉克利特", "亚里士多德", "希腊谚语", "佛教谚语", "cf-browser-verification",
+                         "challenge-platform", "Just a moment", "请稍候", "cf-chl-"]
                 if any(k in content or k in title for k in cf_kw):
-                    print("[warn] cloudflare challenge, waiting up to 90s for manual pass...")
+                    print("[warn] cloudflare challenge, waiting up to 180s for manual pass...")
                     passed = False
-                    for _ in range(90):
+                    for _ in range(180):
                         page.wait_for_timeout(1000)
+                        # 用户点完 CF 后常落到年龄确认页，优先自动点掉
+                        try:
+                            if is_age_gate(page):
+                                print("[gate] 验证后进入年龄确认页，自动点击...")
+                                pass_age_gate(page)
+                                page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                                page.wait_for_timeout(2500)
+                        except Exception:
+                            pass
                         try:
                             content = page.content()
                             title = page.title()

@@ -119,7 +119,7 @@ Read `result.txt` from the output directory (default: current working directory)
 Triggered when the user wants updates **downloaded**, not just listed (e.g. "查看截至上次查询有更新的演员的电影，帮我下载"). Execute these steps in order:
 
 ### 0. First-run: configure download path
-On first use (or if `config.json` is missing / `download_path` is empty), **ask the user for their default download path** before doing anything, and write it to `config.json` under `download_path`. Do not guess. Store the path exactly as given. This path is **only for tracked-movie downloads** — do NOT change Thunder's own global default download path, because the user may save other things manually to a different location. A known value for this user is `E:\sakana\_appreciation`, but still confirm on a fresh install.
+On first use (or if `config.json` is missing / `download_path` is empty), **ask the user for their default download path** before doing anything, and write it to `config.json` under `download_path`. Do not guess. Store the path exactly as given. This path is **only for tracked-movie downloads** — do NOT change Thunder's own global default download path, because the user may save other things manually to a different location. **For this user, ALL sehuatang/tracked-movie downloads go to `E:\sakana\_downloading` (explicitly set 2026-12-16, overriding the old `E:\sakana\_appreciation`).** Set this per-task in Thunder's "新建任务" 下载到 field; never change Thunder's global default. Still confirm on a fresh install.
 
 `config.json` keys:
 - `download_path` — the default folder for tracked-movie downloads (each movie gets its own subfolder). Not Thunder's global default; the user may save other things manually elsewhere.
