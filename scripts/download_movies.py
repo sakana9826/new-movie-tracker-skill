@@ -26,6 +26,72 @@ DEFAULT_THUNDER = [
     r"C:\Program Files\Thunder Network\Thunder\program\thunder.exe",
 ]
 user32 = ctypes.windll.user32
+_kernel32 = ctypes.windll.kernel32
+
+
+def set_clipboard(text):
+    """用 Win32 API 把文本写入剪贴板（纯 ctypes，64 位安全）。"""
+    from ctypes import wintypes
+    k = _kernel32
+    k.GlobalAlloc.restype = wintypes.HANDLE
+    k.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    k.GlobalLock.restype = wintypes.LPVOID
+    k.GlobalLock.argtypes = [wintypes.HANDLE]
+    k.GlobalUnlock.argtypes = [wintypes.HANDLE]
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    if not user32.OpenClipboard(0):
+        raise OSError("OpenClipboard failed")
+    try:
+        user32.EmptyClipboard()
+        data = text.encode("utf-16-le") + b"\x00\x00"
+        h = k.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
+        p = k.GlobalLock(h)
+        ctypes.memmove(p, data, len(data))
+        k.GlobalUnlock(h)
+        user32.SetClipboardData(13, h)  # CF_UNICODETEXT
+    finally:
+        user32.CloseClipboard()
+
+
+def key_tap(vk):
+    user32.keybd_event(vk, 0, 0, 0)
+    time.sleep(0.05)
+    user32.keybd_event(vk, 0, 2, 0)
+
+
+def set_download_path(rect, ui, path):
+    """在“新建任务”窗口里把“下载到”栏强制设为 path。
+
+    该栏是 CEF 自绘的可编辑文本框：点击会自动全选，Ctrl+A 后粘贴路径、回车即可。
+    必须用反斜杠路径（正斜杠会被迅雷判为“请输入正确的路径”并禁用下载按钮）。
+    """
+    if not path:
+        return True, "未配置 download_path，跳过设置（沿用迅雷记忆路径）"
+    # 归一化：统一成反斜杠，去掉首尾空白
+    path = str(path).strip().replace("/", chr(92))
+    set_clipboard(path)
+    time.sleep(0.2)
+    px, py = ui.get("path_field", [300, 870])
+    user32.SetCursorPos(rect.left + px, rect.top + py)
+    time.sleep(0.2)
+    user32.mouse_event(0x0002, 0, 0, 0, 0)
+    time.sleep(0.08)
+    user32.mouse_event(0x0004, 0, 0, 0, 0)
+    time.sleep(0.25)
+    # 全选并粘贴
+    user32.keybd_event(0x11, 0, 0, 0)  # Ctrl down
+    key_tap(0x41)  # A
+    user32.keybd_event(0x11, 0, 2, 0)  # Ctrl up
+    time.sleep(0.15)
+    user32.keybd_event(0x11, 0, 0, 0)
+    key_tap(0x56)  # V
+    user32.keybd_event(0x11, 0, 2, 0)
+    time.sleep(0.4)
+    key_tap(0x0D)  # Enter
+    time.sleep(0.4)
+    return True, "path=" + path
 
 
 def load_config():
@@ -103,7 +169,7 @@ def wait_window(title, timeout=15):
     return None
 
 
-def add_one(exe, ui, code, h):
+def add_one(exe, ui, code, h, download_path=""):
     from pywinauto import Desktop
     subprocess.Popen([exe, f"magnet:?xt=urn:btih:{h}"])
     w = wait_window("新建任务")
@@ -118,10 +184,16 @@ def add_one(exe, ui, code, h):
     user32.SetCursorPos(r.left + 194, r.top + row_y)
     time.sleep(0.6)
     click(r, ui.get("only_this_x", 820), row_y)
+    # 强制设置“下载到”路径（每个色花堂任务单独设，不动迅雷全局默认）
+    try:
+        pok, pmsg = set_download_path(r, ui, download_path)
+    except Exception as e:
+        pok, pmsg = False, "设置路径失败: %s" % e
+        return False, pmsg
     bx, by = ui.get("download_btn", [1000, 1130])
     click(r, bx, by)
     time.sleep(1.5)
-    return True, "ok"
+    return True, "ok; " + pmsg
 
 
 def main():
@@ -159,10 +231,15 @@ def main():
     # collect_videos.py 及 pending_collect.json 相关逻辑已停用（脚本文件保留备用）。
 
     ui = cfg.get("ui", {})
+    download_path = cfg.get("download_path", "")
+    if download_path:
+        print(f"下载路径（每个任务强制设置）：{download_path}", flush=True)
+    else:
+        print("警告：config.json 未设置 download_path，将沿用迅雷记忆路径（可能下错）", flush=True)
     ok = 0
     for i, (code, h, actors) in enumerate(movies, 1):
         print(f"[{i}/{len(movies)}] {code} ...", flush=True)
-        success, msg = add_one(exe, ui, code, h)
+        success, msg = add_one(exe, ui, code, h, download_path)
         print(f"  {'[ok]' if success else '[skip]'} {msg}", flush=True)
         ok += bool(success)
     print(f"批量添加完成：{ok}/{len(movies)}（不自动归集，请自行整理下载目录）", flush=True)

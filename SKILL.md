@@ -152,7 +152,9 @@ This opens each magnet in Thunder, clicks "仅选此项" on the main movie row, 
 ```bash
 pip install pywinauto
 ```
-Pywinauto automates the Thunder "新建任务" window using screen coordinates defined in `config.json > ui`. If the window layout differs (different resolution/DPI), adjust `ui.movie_row_y`, `ui.only_this_x`, `ui.download_btn`.
+Pywinauto automates the Thunder "新建任务" window using screen coordinates defined in `config.json > ui`. If the window layout differs (different resolution/DPI), adjust `ui.movie_row_y`, `ui.only_this_x`, `ui.path_field`, `ui.download_btn`.
+
+**Critical — the download path is SET PER TASK, never left to Thunder's memory.** For every magnet, after clicking "仅选此项", the script sets the "下载到" field to `config.json > download_path`: it clicks `ui.path_field` (the field auto-selects its text), Ctrl+A, pastes the path via the clipboard, then Enter. The path MUST use backslashes (a forward-slash path is rejected by Thunder as "请输入正确的路径" and disables the download button). Do NOT rely on Thunder remembering the last folder — its remembered path drifts (e.g. to `D:\家庭剧集`), which causes downloads to land in the wrong place. This per-task setup does NOT touch Thunder's global default path, so the user's manual downloads are unaffected. `search_actor.py` also uses the 7688 proxy and an extended Cloudflare wait (180s) — a manual CF click may be needed once.
 
 ### 5. Do NOT collect or move finished movies
 **Download only — the user organizes movies themselves.** Do not run `collect_videos.py` and do not move/rename any downloaded files. Movies stay exactly where Thunder saves them (each in its own subfolder). `config.json > move_after_complete` is `false`; leave it that way. The `collect_videos.py` script is kept for backup but is **not part of the normal workflow** — only use it if the user explicitly asks to gather movies.
